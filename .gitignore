@@ -1,0 +1,15 @@
+/notes/
+/dist/
+/.env
+/.env.*
+!.env.example
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+.cursor/
+.claude/
+.codex/
+.agents/
+AGENTS.md
+CLAUDE.md

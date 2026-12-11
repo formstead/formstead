@@ -1,0 +1,68 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+if (PHP_VERSION_ID < 80500) {
+    fwrite(STDERR, "PHP 8.5 or later is required.\n");
+    exit(1);
+}
+require __DIR__ . '/../src/bootstrap.php';
+
+try {
+    if (!extension_loaded('mbstring')) {
+        throw new Formstead\SchemaException('Enable mbstring in PHP CLI.');
+    }
+    $command = $argv[1] ?? '';
+    if (!in_array($command, ['--run-cron', '--check', '--status', '--prune-submissions', '--send-notifications', '--apply-retention'], true) || $argc !== 2) {
+        fwrite(STDERR, "Usage: php bin/formstead --run-cron | --check | --status | --prune-submissions | --send-notifications | --apply-retention\n");
+        exit(2);
+    }
+    $configuration = Formstead\configuration();
+    if ($configuration === null) {
+        fwrite(STDERR, "Complete the installation in the browser first.\n");
+        exit(1);
+    }
+    $pdo = Formstead\database($configuration);
+    require Formstead\ROOT . '/src/cron.php';
+    if ($command === '--run-cron') {
+        $summary = Formstead\runCron($pdo, $configuration);
+        echo json_encode($summary, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n";
+        exit($summary['cron_run'] === 'failed' ? 1 : 0);
+    }
+    if ($command === '--apply-retention') {
+        require Formstead\ROOT . '/src/retention-runner.php';
+        $summary = Formstead\runRetention($pdo, $configuration);
+        echo json_encode($summary, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n";
+        exit($summary['retention_run'] === 'failed' ? 1 : 0);
+    }
+    if ($command === '--send-notifications' && is_file(Formstead\STORAGE . '/update-state.json')) {
+        echo json_encode(['notification_run' => 'maintenance'], JSON_THROW_ON_ERROR) . "\n";
+        exit(0);
+    }
+    $state = Formstead\requireCurrentSchema($pdo, $configuration);
+    $status = Formstead\cronCheckStatus($pdo, (int) $state['schema_version']);
+    if ($command === '--check') {
+        Formstead\writeCronCheck($status);
+    }
+    if ($command === '--prune-submissions') {
+        require Formstead\ROOT . '/src/submissions.php';
+        $status += Formstead\pruneSubmissionState($pdo, $configuration['database']['name']);
+    }
+    if ($command === '--send-notifications') {
+        require Formstead\ROOT . '/src/notification-runner.php';
+        $status = array_replace($status, Formstead\runNotifications($pdo, $configuration));
+    }
+    echo json_encode($status, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n";
+    exit(($status['notification_run'] ?? '') === 'configuration_error' ? 1 : 0);
+} catch (Formstead\SchemaException $error) {
+    fwrite(STDERR, $error->getMessage() . "\n");
+    exit(1);
+} catch (Throwable $error) {
+    $reference = Formstead\reportFailure($error);
+    fwrite(STDERR, 'Check failed. Event ID ' . $reference . ".\n");
+    exit(1);
+}
