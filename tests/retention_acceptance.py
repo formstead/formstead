@@ -13,7 +13,7 @@ import tempfile
 import time
 import zipfile
 
-from support import archive, browser, check, checks, csrf, fresh_form, package_manifest, serve, sql, visit
+from support import archive, browser, check, checks, csrf, fixture_sequence, fresh_form, package_manifest, serve, sql, visit
 
 
 def metric(body, label):
@@ -214,7 +214,7 @@ echo json_encode(Formstead\retentionPreview($pdo, 1, $now), JSON_THROW_ON_ERROR)
         sql(f"UPDATE fs_submissions SET created_at = '2000-01-01' WHERE receipt = '{first[1]}'")
         sql("INSERT INTO fs_submissions (form_id, receipt, values_json, fields_snapshot, form_revision, created_at) "
             "SELECT 1, REPLACE(UUID(),'-',''), '{}', '[]', 1, "
-            "TIMESTAMPADD(SECOND, CAST(seq AS SIGNED) - 20, UTC_TIMESTAMP() - INTERVAL 30 DAY) FROM seq_1_to_40")
+            f"TIMESTAMPADD(SECOND, seq - 20, UTC_TIMESTAMP() - INTERVAL 30 DAY) FROM {fixture_sequence(40)}")
         before_delete = database_state()
         exit_code, report = run()
         after_delete = database_state()
@@ -237,7 +237,7 @@ echo json_encode(Formstead\retentionPreview($pdo, 1, $now), JSON_THROW_ON_ERROR)
               and visit(client, base, path='/formstead/storage/retention-cron.json')[0] == 404)
         def bulk_seed(count, date):
             sql("INSERT INTO fs_submissions (form_id, receipt, values_json, fields_snapshot, form_revision, created_at) "
-                f"SELECT 1, REPLACE(UUID(),'-',''), '{{}}', '[]', 1, '{date}' FROM seq_1_to_{count}")
+                f"SELECT 1, REPLACE(UUID(),'-',''), '{{}}', '[]', 1, '{date}' FROM {fixture_sequence(count)}")
             return [row['id'] for row in sql(f"SELECT id FROM fs_submissions WHERE created_at = '{date}' ORDER BY id")]
         old = bulk_seed(2101, '1999-12-31')
         exit_code, report = run()

@@ -2,15 +2,40 @@
 
 ## Prepare the host
 
-Use a dedicated domain or subdomain with HTTPS. Select PHP 8.5 or later for both the web server and CLI, with PDO MySQL, sessions, OpenSSL, mbstring and ZIP. Create a separate, empty MariaDB 11.4 or later database. Its user needs permission to create the schema and read and write its data. Configure Apache to honour the supplied `.htaccess` files and enable mod_rewrite, or configure equivalent routing on your server.
+- Use a dedicated domain or subdomain with HTTPS. Point its document root to the real `public_html/` directory from the package. Configure Apache to honour the supplied `.htaccess` files and enable mod_rewrite, or configure equivalent protections and routing on your server. Requests to `/f/<code>` must reach `public_html/index.php`.
+- Select PHP 8.5 or later for both web requests and CLI, with PDO MySQL (`pdo_mysql`), sessions, OpenSSL, mbstring and ZIP. Check the CLI version separately with the PHP executable your host supplies for cron.
+- Create a separate, empty database on MariaDB 11.4 or later, MySQL 8.0, or MySQL 8.4. Use a dedicated database user with permission to create the InnoDB schema, including indexes and foreign keys, and to read and write its data. Check your database server with `SELECT VERSION();`. For new MySQL deployments, prefer [MySQL 8.4 LTS](https://dev.mysql.com/doc/refman/8.4/en/which-version.html).
+- Keep `formstead/` beside `public_html/` and outside every public document root and alias, including any preview hostname. Web PHP must be able to load code from `formstead/` and write to `formstead/storage/` and `formstead/storage/sessions/`. If your host sets `open_basedir`, check that it allows those private paths. Restrict storage access to the hosting account where possible.
+- For browser-based ZIP updates, PHP also needs permission to replace package files in both directories and to write the included documentation and license files in their common parent. Keep the package directory names and use physical directories for the update paths.
 
-1. Download the install ZIP and its matching checksum file from the same Formstead release. In the download directory run `shasum -a 256 -c formstead-0.1.0-install.zip.sha256` (or use `sha256sum -c`).
-2. Extract the ZIP locally. Upload `public_html/` and `formstead/` as siblings, including hidden files. Keep the license and third-party notices with the installation.
-3. Set the document root to `public_html/`. The private `formstead/` directory must be outside **every** public document root and alias. Requests to `/f/<code>` must reach `public_html/index.php`. PHP needs write access to `formstead/storage/` and `formstead/storage/sessions/`. Restrict these directories to the hosting account where possible.
-4. Open the HTTPS site, choose a language, enter the database credentials and set the administrator email and password (12–72 bytes). Complete setup as soon as the site becomes accessible. The installer closes after it writes the private configuration. If setup is interrupted, retry with the same database, administrator credentials and private files.
-5. Sign in, open **Installation status** and copy the CLI command shown there. Schedule it once every five minutes (`*/5 * * * *`). After its first run, check the timestamp in the panel. Generate a password recovery code and store it in a password manager.
+## Install the package
 
-On a DirectAdmin host, confirm which directory serves HTTPS and use the PHP 8.5 CLI path supplied by your host. For a local preview, extract the ZIP and run `php -S 127.0.0.1:8085 -t public_html` from its root. Open <http://127.0.0.1:8085/>.
+1. Download the install ZIP and its matching checksum file from the same Formstead release. In the download directory run `shasum -a 256 -c formstead-VERSION-install.zip.sha256` (or use `sha256sum -c`), replacing `VERSION` with the release version.
+2. Extract the ZIP locally. Upload `public_html/` and `formstead/` as siblings, including hidden files. Keep the license and third-party notices with the installation. Confirm that the domain serves `public_html/` over HTTPS. On a DirectAdmin host that exposes a separate `private_html` setting for HTTPS, confirm that HTTPS serves the same `public_html/`.
+3. Open the HTTPS site, choose a language, enter the database credentials and set the administrator email and password (12–72 bytes). Complete setup as soon as the site becomes accessible. The installer closes after it writes the private configuration. If setup is interrupted, retry with the same database, administrator credentials and private files.
+4. Sign in, open **Installation status** and copy the CLI command shown there. Replace `php` with the absolute path to your host's PHP 8.5 or later CLI executable. Schedule the command once every five minutes (`*/5 * * * *`). After its first run, check the timestamp in the panel. Generate a password recovery code and store it in a password manager.
+
+## cPanel example
+
+Use the primary domain of a dedicated cPanel account. In **File Manager**, open **Home Directory** and enable **Show Hidden Files (dotfiles)**. Upload both folders into that home directory. If cPanel already created `public_html/`, place the package's public files directly in that directory.
+
+```text
+/home/account/
+├── public_html/        # the primary domain's HTTPS document root
+│   ├── .htaccess
+│   ├── index.php
+│   ├── update.php
+│   └── assets/
+└── formstead/          # private sibling, outside public_html
+    ├── bin/formstead
+    └── storage/
+```
+
+Check the primary domain's document root in **Domains** and the web PHP version in **MultiPHP Manager** or your host's PHP selector. Configure the schedule in **Cron Jobs** using the CLI path supplied by your provider and the private script path, for example `/home/account/formstead/bin/formstead`. For an addon domain or subdomain, the same layout requires an installation parent outside the primary domain's public directory. Some providers restrict additional document roots to `public_html/`, in which case use a dedicated account for this layout.
+
+## Local preview
+
+Extract the ZIP and run `php -S 127.0.0.1:8085 -t public_html` from its root. Open <http://127.0.0.1:8085/>.
 
 ## Receive the first submission
 
@@ -34,6 +59,6 @@ Cron checks eligibility daily and removes up to 2,000 submissions per run. Delet
 
 ## Maintenance
 
-Use the single scheduled command `php /path/to/formstead/bin/formstead --run-cron`. It checks the installation, prunes expired submission keys and limits, runs due retention and processes notifications. For diagnostics, `--status` reports database and schema information. Record any event ID shown by the panel and look for it in the PHP error log.
+The scheduled command checks the installation, prunes expired submission keys and limits, runs due retention and processes notifications. For diagnostics, `--status` reports database and schema information. Record any event ID shown by the panel and look for it in the PHP error log.
 
 Back up the database and private files together. For password recovery, interrupted updates or loss of configuration, follow the [recovery procedures](UPGRADE.md).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the extracted clean-install ZIP against a dedicated MariaDB database."""
+"""Exercise the extracted clean-install ZIP against a dedicated database."""
 from support import archive, sql, check, checks, serve, browser, fresh_form, visit, csrf
 from pathlib import Path
 import concurrent.futures
@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory(prefix='formstead-zip-acceptance-') as director
 
         cron_path = folder / 'formstead/bin/formstead'
         output = json.loads(subprocess.check_output(['php', str(cron_path), '--check'], text=True))
-        check('cron check writes PHP and MariaDB result', output['database'] == sql('SELECT VERSION() AS version')[0]['version'] and (folder / 'formstead/storage/cron-status.json').is_file())
+        check('cron check writes PHP and database result', output['database'] == sql('SELECT VERSION() AS version')[0]['version'] and (folder / 'formstead/storage/cron-status.json').is_file())
         before = (folder / 'formstead/storage/cron-status.json').read_bytes()
         subprocess.check_output(['php', str(cron_path), '--status'], text=True)
         check('cron status leaves last check unchanged', before == (folder / 'formstead/storage/cron-status.json').read_bytes())

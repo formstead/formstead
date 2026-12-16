@@ -8,6 +8,7 @@ namespace FormsteadUpdate;
 const PROTOCOL = 1;
 const BASE = __DIR__ . '/..';
 const STORE = __DIR__ . '/storage';
+const ORIGINAL_UPDATER_HASH = '93a3e32cd2f5dfb91559754f99ac7242d253cd465d3d4f333dfae8a78ec75b33';
 const PHPMAILER_FILES = [
     'formstead/vendor/phpmailer/LICENSE',
     'formstead/vendor/phpmailer/src/Exception.php',
@@ -285,13 +286,21 @@ function folder(string $directory, int $mode = 0700): void
 function state(): ?array
 {
     $file = STORE . '/update-state.json';
+    clearstatcache(true, $file);
     if (!is_file($file)) {
         return null;
     }
-    $job = json_decode(file_get_contents($file), true, 64, JSON_THROW_ON_ERROR);
-    if (($job['engine'] ?? null) !== PROTOCOL) {
+    $record = file_get_contents($file);
+    $job = json_decode($record, true, 64, JSON_THROW_ON_ERROR);
+    $id = $job['job'] ?? null;
+    if (($job['engine'] ?? null) !== PROTOCOL || !is_string($id) || !preg_match('/\A[0-9a-f]{24}\z/', $id)
+        || !is_array($job['files'] ?? null) || $job['files'] === [] || !is_int($job['schema'] ?? null)) {
         http_response_code(503);
         throw new UpdateInputError('error.incompatible_state');
+    }
+    $journal = STORE . '/updates/' . $id . '/job.json';
+    if (!is_file($journal) || file_get_contents($journal) !== $record) {
+        throw new \RuntimeException('The update marker and job record differ.');
     }
     return $job;
 }
@@ -372,18 +381,22 @@ function prepare(string $upload, \PDO $pdo): array
         $directory = STORE . '/updates/' . $job;
         folder($directory . '/stage');
         $files = [];
+        $backupChecksums = [];
         foreach ($manifest['files'] as $name => $hash) {
             $path = target($name);
             folder(dirname($directory . '/stage/' . $name));
             writeFile($directory . '/stage/' . $name, $zip->getFromName($name));
             $files[$name] = ['hash' => $hash, 'existed' => is_file($path)];
-            if (is_file($path)) {
+            if ($files[$name]['existed']) {
                 folder(dirname($directory . '/backup/' . $name));
-                writeFile($directory . '/backup/' . $name, file_get_contents($path));
+                $contents = file_get_contents($path);
+                writeFile($directory . '/backup/' . $name, $contents);
+                $backupChecksums[$name] = hash('sha256', $contents);
             }
         }
         $state = ['job' => $job, 'engine' => PROTOCOL, 'version' => $manifest['version'], 'previous_version' => currentVersion(),
             'schema' => (int) $pdo->query('SELECT schema_version FROM fs_installation WHERE id = 1')->fetchColumn(), 'files' => $files];
+        writeFile($directory . '/backup-checksums.json', json_encode($backupChecksums, JSON_THROW_ON_ERROR));
         writeFile($directory . '/job.json', json_encode($state, JSON_THROW_ON_ERROR));
         // Maintenance is durable before the snapshot and the first replacement.
         writeFile(STORE . '/update-state.json', json_encode($state, JSON_THROW_ON_ERROR));
@@ -417,7 +430,8 @@ function snapshot(\PDO $pdo, string $directory): void
             $rows = $pdo->query("SELECT * FROM `$table`");
             try {
                 while ($row = $rows->fetch(\PDO::FETCH_ASSOC)) {
-                    $values = array_map(static fn ($value) => $value === null ? 'NULL' : "X'" . bin2hex((string) $value) . "'", array_values($row));
+                    // UNHEX returns a binary string even when the destination column is numeric.
+                    $values = array_map(static fn ($value) => $value === null ? 'NULL' : "UNHEX('" . bin2hex((string) $value) . "')", array_values($row));
                     $columns = '`' . implode('`,`', array_keys($row)) . '`';
                     $write("INSERT INTO `$table` ($columns) VALUES (" . implode(',', $values) . ");\n");
                 }
@@ -465,14 +479,49 @@ function rollback(array $job, \PDO $pdo): void
     $schema = (int) $pdo->query('SELECT schema_version FROM fs_installation WHERE id=1')->fetchColumn();
     if ($schema !== $job['schema']) { throw new UpdateInputError('error.rollback_schema'); }
     $directory = STORE . '/updates/' . $job['job'];
+    $ledger = $directory . '/backup-checksums.json';
+    $backups = is_file($ledger) ? json_decode(file_get_contents($ledger), true, 64, JSON_THROW_ON_ERROR) : null;
+    if (!is_array($backups)) {
+        throw new \RuntimeException('The backup checksums are missing.');
+    }
+    $restoreOriginalUpdater = isset($job['files']['formstead/src/update-from-0-1-0.php'])
+        && ($job['files']['formstead/updater.php']['hash'] ?? null) === ORIGINAL_UPDATER_HASH;
+    if ($restoreOriginalUpdater && ($backups['formstead/updater.php'] ?? null) !== ORIGINAL_UPDATER_HASH) {
+        throw new \RuntimeException('The original updater backup does not match the update job.');
+    }
+    // Check every backup before replacing any live file.
+    foreach ($job['files'] as $name => $file) {
+        target($name);
+        if ($file['existed']) {
+            $path = $directory . '/backup/' . $name;
+            $checksum = $backups[$name] ?? null;
+            if (!is_string($checksum) || !is_file($path) || hash_file('sha256', $path) !== $checksum) {
+                throw new \RuntimeException('An update backup is missing or has changed.');
+            }
+        }
+    }
     foreach ($job['files'] as $name => $file) {
         if (in_array($name, ['formstead/updater.php', 'public_html/update.php'], true)) { continue; }
         $path = target($name);
-        if ($file['existed']) { writeFile($path, file_get_contents($directory . '/backup/' . $name), 0644); }
+        if ($file['existed']) { restoreBackup($path, $directory . '/backup/' . $name, $backups[$name]); }
         elseif (is_file($path) && !unlink($path)) { throw new \RuntimeException('Nie można usunąć nowego pliku.'); }
         if (function_exists('opcache_invalidate')) { opcache_invalidate($path, true); }
     }
+    if ($restoreOriginalUpdater) {
+        $path = target('formstead/updater.php');
+        restoreBackup($path, $directory . '/backup/formstead/updater.php', ORIGINAL_UPDATER_HASH);
+        if (function_exists('opcache_invalidate')) { opcache_invalidate($path, true); }
+    }
     if (!unlink(STORE . '/update-state.json')) { throw new \RuntimeException('Nie można wyłączyć trybu aktualizacji.'); }
+}
+
+function restoreBackup(string $path, string $backup, string $checksum): void
+{
+    $contents = file_get_contents($backup);
+    if ($contents === false || hash('sha256', $contents) !== $checksum) {
+        throw new \RuntimeException('An update backup changed during restoration.');
+    }
+    writeFile($path, $contents, 0644);
 }
 
 $error = null;

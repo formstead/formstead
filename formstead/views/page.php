@@ -202,7 +202,10 @@ $workspace = $panel && $workspaceForm !== null;
         </dl>
         <h2><?= $t('status.cron') ?></h2>
         <p><?= $t('status.cron_setup') ?></p>
-        <pre><code><?= escape('/opt/alt/php85/usr/bin/php ' . (realpath(Formstead\ROOT) ?: Formstead\ROOT) . '/bin/formstead --run-cron') ?></code></pre>
+        <?php
+        $cronScript = (realpath(Formstead\ROOT) ?: Formstead\ROOT) . '/bin/formstead';
+        ?>
+        <pre><code><?= escape('php ' . escapeshellarg($cronScript) . ' --run-cron') ?></code></pre>
         <?php
         $cronFile = Formstead\STORAGE . '/cron-status.json';
         $cron = is_readable($cronFile) ? json_decode(file_get_contents($cronFile), true) : null;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise atomic notification enqueue on disposable MariaDB."""
+"""Exercise atomic notification enqueue on a disposable database."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib import error, request

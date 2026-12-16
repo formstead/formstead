@@ -51,9 +51,11 @@ function install(string $language): void
         ];
         $pdo = database($configuration);
         $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
-        if (!preg_match('/\A(\d+\.\d+\.\d+).*MariaDB/', $version, $matches)
-            || version_compare($matches[1], '11.4.0', '<')) {
-            throw new \InvalidArgumentException(translate($language, 'error.install_mariadb'));
+        $supported = str_contains($version, 'MariaDB')
+            ? preg_match('/\A(\d+\.\d+\.\d+)/', $version, $matches) && version_compare($matches[1], '11.4.0', '>=')
+            : preg_match('/\A8\.(?:0|4)\.\d+(?:[.-]|\z)/', $version) === 1;
+        if (!$supported) {
+            throw new \InvalidArgumentException(translate($language, 'error.install_database_version'));
         }
 
         // Claim the schema before DDL. A database-side lock also covers two
@@ -132,7 +134,7 @@ function prepareSchema(\PDO $pdo, string $installationId, string $language): voi
     } elseif ($existing !== []) {
         throw new \InvalidArgumentException(translate($language, 'error.install_nonempty_database'));
     }
-    // MariaDB DDL commits implicitly. Create and claim the marker first so
+    // DDL commits implicitly. Create and claim the marker first so
     // interrupted DDL can be resumed by this installation only.
     $pdo->exec('CREATE TABLE IF NOT EXISTS fs_installation (
         id TINYINT UNSIGNED PRIMARY KEY,

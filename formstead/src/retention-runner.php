@@ -20,6 +20,7 @@ function runRetention(\PDO $pdo, array $configuration, bool $scheduled = false):
     if (!acquireInstallationLock($pdo, $lockName)) {
         return $summary + ['retention_run' => 'busy'];
     }
+    $mysqlTimeouts = null;
     try {
         if (installationInMaintenance()) {
             return $summary + ['retention_run' => 'maintenance'];
@@ -51,8 +52,16 @@ function runRetention(\PDO $pdo, array $configuration, bool $scheduled = false):
 
         $batchSize = RETENTION_BATCH_SIZE;
         // Each batch commits independently. The foreign key deletes associated notification jobs.
-        $delete = $pdo->prepare("SET STATEMENT max_statement_time = 3, innodb_lock_wait_timeout = 2 FOR
-            DELETE FROM fs_submissions WHERE created_at < ? ORDER BY created_at, id LIMIT $batchSize");
+        $deleteSql = "DELETE FROM fs_submissions WHERE created_at < ? ORDER BY created_at, id LIMIT $batchSize";
+        if (str_contains($pdo->getAttribute(\PDO::ATTR_SERVER_VERSION), 'MariaDB')) {
+            $deleteSql = 'SET STATEMENT max_statement_time = 3, innodb_lock_wait_timeout = 2 FOR ' . $deleteSql;
+        } else {
+            // MySQL's statement execution timeout only applies to read-only SELECT.
+            $mysqlTimeouts = $pdo->query('SELECT @@SESSION.innodb_lock_wait_timeout, @@SESSION.lock_wait_timeout')
+                ->fetch(\PDO::FETCH_NUM);
+            $pdo->exec('SET SESSION innodb_lock_wait_timeout = 2, SESSION lock_wait_timeout = 3');
+        }
+        $delete = $pdo->prepare($deleteSql);
         $deadline = hrtime(true) + RETENTION_BUDGET_NS;
         for ($batch = 0; $batch < RETENTION_MAX_BATCHES && hrtime(true) < $deadline; $batch++) {
             $delete->execute([$summary['cutoff']]);
@@ -85,10 +94,17 @@ function runRetention(\PDO $pdo, array $configuration, bool $scheduled = false):
             return $summary + ['report_error' => 'retention_storage'];
         }
     } finally {
+        if ($mysqlTimeouts !== null) {
+            try {
+                $pdo->exec(sprintf('SET SESSION innodb_lock_wait_timeout = %d, SESSION lock_wait_timeout = %d', ...$mysqlTimeouts));
+            } catch (\PDOException $error) {
+                reportFailure($error);
+            }
+        }
         try {
             releaseInstallationLock($pdo, $lockName);
         } catch (\PDOException $error) {
-            // If the database connection was lost, MariaDB releases its advisory locks.
+            // The database releases advisory locks when the connection is lost.
             reportFailure($error);
         }
     }

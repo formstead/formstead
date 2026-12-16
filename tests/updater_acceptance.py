@@ -21,14 +21,16 @@ if sql('SHOW TABLES'):
 with zipfile.ZipFile(archive.with_name(archive.name.replace('-install.zip', '-update.zip'))) as package:
     entries = {name: package.read(name) for name in package.namelist()}
 
+candidate_version = json.loads(entries['manifest.json'])['version'] + '-acceptance'
+
 
 def package(changes=None, invalid_hash=False):
     data = dict(entries)
     data.update(changes or {})
     manifest = json.loads(data['manifest.json'])
-    manifest['version'] = '0.1.1'
+    manifest['version'] = candidate_version
     data['formstead/src/bootstrap.php'] = re.sub(
-        rb"const VERSION = '[^']+';", b"const VERSION = '0.1.1';", data['formstead/src/bootstrap.php'], count=1,
+        rb"const VERSION = '[^']+';", f"const VERSION = '{candidate_version}';".encode(), data['formstead/src/bootstrap.php'], count=1,
     )
     manifest['files'] = {name: hashlib.sha256(value).hexdigest() for name, value in data.items() if name != 'manifest.json'}
     if invalid_hash:
@@ -114,7 +116,8 @@ with tempfile.TemporaryDirectory(prefix='formstead-updater-') as directory:
             check('reject ' + name, status == 422 and not (folder / 'formstead/storage/update-state.json').exists())
         status, body = upload(client, base, token, package({'public_html/assets/app.css': entries['public_html/assets/app.css'] + b'\n/* update test */'}))
         check('HTTP ZIP update finishes', status == 200 and 'Update completed.' in body)
-        check('new code and assets installed', b"'0.1.1'" in (folder / 'formstead/src/bootstrap.php').read_bytes() and b'update test' in (folder / 'public_html/assets/app.css').read_bytes())
+        check('new code and assets installed', f"'{candidate_version}'" in (folder / 'formstead/src/bootstrap.php').read_text()
+              and b'update test' in (folder / 'public_html/assets/app.css').read_bytes())
         check('private configuration and data unchanged', (folder / 'formstead/storage/config.php').read_bytes() == config and sql('SELECT * FROM fs_forms') == original_forms)
         backups = sorted((folder / 'formstead/storage/updates').iterdir())
         check('private code and database backup created', len(backups) == 1 and (backups[0] / 'database.sql').is_file() and (backups[0] / 'backup/public_html/index.php').is_file())
@@ -123,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix='formstead-updater-') as directory:
         subprocess.run(['php','-r',restore_code,str(backups[0] / 'database.sql')], env=php_environment, check=True)
         check('database snapshot restores including empty values', sql('SELECT * FROM fs_forms') == original_forms and sql('SELECT * FROM fs_admins') == original_admin)
         status, body, _ = visit(client, base)
-        check('panel accessible after update', status == 200 and '0.1.1' in body)
+        check('panel accessible after update', status == 200 and candidate_version in body)
         assert visit(client, base, {'action': 'save_language', 'csrf': csrf(body), 'language': 'pl'})[0] == 303
         status, body, headers = visit(client, base, path='/update.php')
         check('the saved Polish preference applies to the updater',
@@ -145,6 +148,15 @@ with tempfile.TemporaryDirectory(prefix='formstead-updater-') as directory:
         status, body, _ = visit(client, base, path='/update.php')
         check('independent updater offers Polish recovery actions without app files',
               status == 200 and 'Wznów aktualizację' in body and 'Przywróć poprzednie pliki' in body)
+        active_job = json.loads((folder / 'formstead/storage/update-state.json').read_bytes())['job']
+        index_backup = folder / f'formstead/storage/updates/{active_job}/backup/public_html/index.php'
+        intact_backup = index_backup.read_bytes()
+        index_backup.write_bytes(b'synthetic backup corruption')
+        failed_rollback = visit(client, base, {'action':'rollback','csrf':csrf(body)}, path='/update.php')
+        check('rollback with a damaged backup preserves maintenance and changes no files',
+              failed_rollback[0] == 503 and (folder / 'formstead/storage/update-state.json').exists()
+              and not (folder / 'formstead/src/bootstrap.php').exists())
+        index_backup.write_bytes(intact_backup)
         rollback = visit(client, base, {'action':'rollback','csrf':csrf(body)}, path='/update.php')
         check('rollback restores previous code and clears maintenance',
               rollback[0] == 200 and 'Przywrócono poprzednie pliki.' in rollback[1] and visit(client, base)[0] == 200)

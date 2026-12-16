@@ -43,7 +43,7 @@ def mailbox_api():
 
 
 if sql('SHOW TABLES') or mailbox_api()['total']:
-    raise SystemExit('Notification routing acceptance requires fresh disposable MariaDB and Mailpit.')
+    raise SystemExit('Notification routing acceptance requires a fresh disposable database and Mailpit.')
 
 processes, logs = [], []
 with tempfile.TemporaryDirectory(prefix='formstead-recipients-') as directory:

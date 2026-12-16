@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the extracted ZIP against a dedicated, initially empty MariaDB database."""
+"""Exercise the extracted ZIP against a dedicated, initially empty database."""
 
 from pathlib import Path
 from urllib import request, parse, error
@@ -35,6 +35,11 @@ echo json_encode($q->fetchAll(PDO::FETCH_ASSOC));
 
 def sql(query):
     return json.loads(subprocess.check_output(['php', '-r', php_sql, query], env=php_environment, text=True))
+
+
+def fixture_sequence(count):
+    numbers = json.dumps(list(range(1, count + 1)))
+    return f"JSON_TABLE('{numbers}', '$[*]' COLUMNS (seq INT PATH '$')) AS fixture"
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -103,14 +108,14 @@ def check(name, condition):
     print('PASS ' + name, flush=True)
 
 
-def serve(folder, processes, logs):
+def serve(folder, processes, logs, php_options=()):
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         port = listener.getsockname()[1]
     log = tempfile.TemporaryFile(mode='w+')
     logs.append(log)
     process = subprocess.Popen(
-        ['php', '-S', f'127.0.0.1:{port}', '-t', str(folder / 'public_html')],
+        ['php', *php_options, '-S', f'127.0.0.1:{port}', '-t', str(folder / 'public_html')],
         stdout=log, stderr=log, start_new_session=True,
         env=dict(os.environ, PHP_CLI_SERVER_WORKERS='4'),
     )

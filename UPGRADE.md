@@ -7,11 +7,15 @@
 3. The updater checks the package manifest, file hashes and updater compatibility. It enters maintenance mode and creates a private code backup and SQL snapshot. Wait for the completion message.
 4. Open the panel and check the installed version. Submit a test form from its website, verify the receipt in the inbox and check the next cron result.
 
+### Upgrade from the original Formstead 0.1.0 package
+
+Use the release's `-update-from-0.1.0.zip` and matching checksum file. Verify the checksum and upload the ZIP through **ZIP update**. The original updater checks the package and creates the backups, then the update installs the new updater. Use the regular `-update.zip` for subsequent updates. This transition keeps the existing database engine.
+
 ## Interrupted update
 
-Open `/update.php` and choose **Resume update**. You can sign in there during maintenance. **Restore previous files** is available when the schema still matches. If the schema changed, restore matching application files and database together.
+Open `/update.php` and choose **Resume update**. You can sign in there during maintenance. **Restore previous files** requires the previous schema and intact file backups. The new updater checks their recorded checksums before restoring any files. If a file backup is damaged, try resuming from the staged package. If neither action succeeds, restore matching application files, database and private configuration from your off-host backup.
 
-Each update has a private directory under `formstead/storage/updates/`. It contains a `backup/` of replaced files, `database.sql` and `job.json`. The SQL snapshot includes submissions and administrator password hashes. Store backups privately and remove obsolete snapshots after verifying the update.
+Each update has a private directory under `formstead/storage/updates/`. It contains a `backup/` of replaced files, `database.sql` and `job.json`. The new updater and the transition record file backup checksums in `backup-checksums.json`. The SQL snapshot includes submissions and administrator password hashes. Store backups privately and remove obsolete snapshots after verifying the update.
 
 ## Lost administrator password
 

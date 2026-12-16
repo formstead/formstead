@@ -5,9 +5,11 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib import request
+from html import unescape
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import tempfile
@@ -96,8 +98,11 @@ with tempfile.TemporaryDirectory(prefix='formstead-cron-') as directory:
         sql("INSERT INTO fs_submission_keys (form_id, request_key, payload_hash, receipt, expires_at) "
             "VALUES (1, 'valid', REPEAT('f',64), REPEAT('e',32), UTC_TIMESTAMP() + INTERVAL 1 DAY)")
         status, body, _ = visit(client, base)
+        command = re.search(r'<pre><code>([^<]+)</code></pre>', body)
         check('panel shows the one-command schedule and current version',
-              status == 200 and target['version'] in body and 'every 5 minutes' in body and '/bin/formstead --run-cron' in body)
+              status == 200 and target['version'] in body and 'every 5 minutes' in body
+              and command and shlex.split(unescape(command[1])) == [
+                  'php', str(folder.resolve() / 'formstead/bin/formstead'), '--run-cron'])
         token = csrf(body)
 
         def post(action, path='/?view=retention', **data):

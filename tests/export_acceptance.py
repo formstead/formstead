@@ -12,7 +12,7 @@ import signal
 import tempfile
 import zipfile
 
-from support import archive, browser, check, checks, csrf, fresh_form, package_manifest, serve, sql, visit
+from support import archive, browser, check, checks, csrf, fixture_sequence, fresh_form, package_manifest, serve, sql, visit
 
 
 def fixture_json(value):
@@ -150,14 +150,15 @@ with tempfile.TemporaryDirectory(prefix='formstead-export-') as directory:
         check('GET parameters never produce a CSV attachment', status == 200 and response['Content-Disposition'] is None)
 
         sql("INSERT INTO fs_submissions (form_id, receipt, values_json, fields_snapshot, form_revision, created_at) "
-            "SELECT 1, REPLACE(UUID(),'-',''), '{}', '[]', 1, '2026-12-08' FROM seq_1_to_1000")
+            f"SELECT 1, REPLACE(UUID(),'-',''), '{{}}', '[]', 1, '2026-12-08' FROM {fixture_sequence(1000)}")
         status, body, _ = download(**{'from': '2026-12-08', 'to': '2026-12-08'})
         check('exactly 1000 submissions are allowed', status == 200 and len(fields(body)) == 1001)
         seed(1, '2026-12-08', {})
         check('1001 submissions get an HTML error before attachment headers',
               rejected(download(**{'from': '2026-12-08', 'to': '2026-12-08'}), 422, 'more than 1,000 submissions'))
         sql("INSERT INTO fs_submissions (form_id, receipt, values_json, fields_snapshot, form_revision, created_at) "
-            "SELECT 1, REPLACE(UUID(),'-',''), JSON_OBJECT('legacy', REPEAT('ą', 10000)), '[]', 1, '2026-12-09' FROM seq_1_to_840")
+            "SELECT 1, REPLACE(UUID(),'-',''), JSON_OBJECT('legacy', REPEAT('ą', 10000)), '[]', 1, '2026-12-09' "
+            f"FROM {fixture_sequence(840)}")
         check('over 16 MiB gets an HTML error below the submission count limit',
               rejected(download(**{'from': '2026-12-09', 'to': '2026-12-09'}), 422, 'exceeds 16 MiB'))
         status, english_csv, _ = download()

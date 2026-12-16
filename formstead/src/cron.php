@@ -38,7 +38,7 @@ function runCron(\PDO $pdo, array $configuration): array
         require_once __DIR__ . '/retention-runner.php';
         require_once __DIR__ . '/notification-runner.php';
 
-        // MariaDB locks are reentrant on this connection. Run due retention before dispatching mail.
+        // Database locks are reentrant on this connection. Run due retention before dispatching mail.
         $tasks = [
             'check' => static function () use ($pdo, $schemaVersion): array {
                 $status = cronCheckStatus($pdo, $schemaVersion);
