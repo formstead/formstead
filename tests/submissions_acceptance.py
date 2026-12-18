@@ -46,7 +46,14 @@ def count(table):
 
 def test_submission_contract(base, public_id, folder):
     url = f'{base}/f/{public_id}'
-    valid = {'name': 'Żółw', 'email': 's.example@example.test'}
+    docs = Path(__file__).resolve().parents[1] / 'docs'
+    example = json.loads((docs / 'examples/contact.json').read_text())
+    contract = (docs / 'submissions.md').read_text()
+    messages = example['responses']
+    check('published API examples match the fixture',
+          [json.loads(block) for block in re.findall(r'```json\n(.*?)\n```', contract)] == list(messages.values())
+          and json.loads(re.search(r'\n({.*})\n```', contract)[1]) == example['request'])
+    valid = example['request']['fields']
     origin = 'https://site.example.test'
     sessions = folder / 'formstead/storage/sessions'
     before_sessions = set(sessions.iterdir())
@@ -69,7 +76,8 @@ def test_submission_contract(base, public_id, folder):
     check('unknown form and unsupported method', submit(url.replace(public_id, '0' * 32), fields=valid)[0] == 404
           and submit(url, method='GET')[0] == 405)
 
-    status, body, headers = submit(url, fields=valid)
+    status, body, headers = submit(url, raw=json.dumps(example['request']).encode())
+    check('documented response shape', {**body, 'receipt': messages['201']['receipt']} == messages['201'])
     receipt = body.get('receipt', '')
     check('201 persists values, revision and field snapshots without echoing data', status == 201
           and re.fullmatch('[a-f0-9]{32}', receipt)
@@ -84,7 +92,8 @@ def test_submission_contract(base, public_id, folder):
           submit(url, fields=dict(reversed(list(valid.items()))))[:2] == (201, body) and count('fs_submissions') == 1)
     check('changing the response language preserves the idempotency receipt',
           submit(url, fields=valid)[:2] == (201, body) and count('fs_submissions') == 1)
-    check('changed content under a live key conflicts', submit(url, fields={**valid, 'name': 'Inne'})[0] == 409)
+    check('changed content under a live key conflicts', submit(url, fields={**valid, 'name': 'Inne'})[:2] == (409, messages['409']))
+    check('documented invalid email', submit(url, fields={**valid, 'email': 'bad'}, key='bad-email')[:2] == (422, messages['422']))
     sql('UPDATE fs_forms SET definition = REPLACE(definition, \'"name":"name"\', \'"name":"new_name"\'), revision = 2')
     check('retry still works after revision change', submit(url, fields=valid)[:2] == (201, body))
     sql('UPDATE fs_forms SET definition = REPLACE(definition, \'"name":"new_name"\', \'"name":"name"\')')
@@ -150,6 +159,7 @@ def test_submission_contract(base, public_id, folder):
     with ThreadPoolExecutor(max_workers=12) as executor:
         results = list(executor.map(lambda index: submit(url, raw=b'{', key=f'limited-{index}'), range(12)))
     limited = [result for result in results if result[0] == 429]
+    check('documented rate limit', all(r[1] == messages['429'] for r in limited))
     check('concurrent invalid attempts exhaust exactly ten IP slots',
           sorted(result[0] for result in results) == [400] * 10 + [429] * 2
           and all(1 <= int(result[2]['Retry-After']) <= 60
@@ -253,7 +263,7 @@ with tempfile.TemporaryDirectory(prefix='formstead-submissions-') as directory:
         _, body, _ = visit(client, base, path='/?view=edit')
         form = {'csrf': csrf(body), 'action': 'form_save', 'revision': '0', 'name': 'Kontakt', 'active': '1',
                 'origins': 'https://site.example.test\nhttp://127.0.0.1:5173'}
-        for index, (name, label, kind, length) in enumerate([('name', 'Imię', 'text', '10'), ('email', 'Email {address}', 'email', '200')]):
+        for index, (name, label, kind, length) in enumerate([('name', 'Imię', 'text', '10'), ('email', 'Email {address}', 'email', '254')]):
             for prop, value in {'name': name, 'label': label, 'type': kind, 'required': '1', 'max_length': length}.items():
                 form[f'fields[{index}][{prop}]'] = value
         check('configure form through the panel', visit(client, base, form, path='/?view=edit')[0] == 303)

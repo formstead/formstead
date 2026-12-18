@@ -19,6 +19,16 @@ try {
         $fields = json_decode($record['definition'], true, 32, JSON_THROW_ON_ERROR);
         $embedLanguage = Formstead\supportedLanguage($record['embed_language']) ?? $language;
         $endpoint = $origin . '/f/' . $record['public_id'];
+        require_once Formstead\ROOT . '/src/integration-instructions.php';
+        $instructions = Formstead\integrationInstructions(
+            $language,
+            $embedLanguage,
+            $endpoint,
+            (int) $record['revision'],
+            (bool) $record['active'],
+            json_decode($record['allowed_origins'], true, 32, JSON_THROW_ON_ERROR),
+            $fields,
+        );
         ob_start();
         require __DIR__ . '/integration-example.php';
         $snippet = ob_get_clean();
@@ -32,6 +42,20 @@ try {
             </div>
             <p class="copy-status hint" role="status"></p>
         </div>
+        <details class="integration-ai">
+            <summary><?= $t('integration.ai_title') ?></summary>
+            <p id="integration-ai-review" class="hint"><?= $t('integration.ai_review') ?></p>
+            <div data-integration-copy>
+                <div class="snippet-heading">
+                    <label for="integration-ai"><?= $t('integration.ai_label', (int) $record['revision']) ?></label>
+                    <button type="button" class="secondary" data-copy-success="<?= $t('integration.ai_copied') ?>"
+                            data-copy-fallback="<?= $t('integration.ai_fallback') ?>" hidden><?= $t('integration.ai_copy') ?></button>
+                </div>
+                <textarea id="integration-ai" lang="<?= escape($language) ?>" aria-describedby="integration-ai-review"
+                          rows="14" readonly spellcheck="false"><?= escape($instructions) ?></textarea>
+                <p class="copy-status hint" role="status"></p>
+            </div>
+        </details>
         <div data-integration-copy class="integration-snippet">
             <div class="snippet-heading">
                 <label for="integration-code"><?= $t('integration.html_js') ?></label>

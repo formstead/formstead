@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "name": "Contact",
+  "language": "en",
+  "allowedOrigins": ["https://example.test"],
+  "fields": [
+    {"name": "message", "label": "Subject", "type": "text", "required": true, "maxLength": 200},
+    {"name": "message", "label": "Body", "type": "textarea", "required": true, "maxLength": 5000}
+  ]
+}

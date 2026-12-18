@@ -111,6 +111,8 @@ $formTab = match ($_GET['tab'] ?? '') {
     default => '',
 };
 $formId = 0;
+$importPreview = false;
+$importRequested = false;
 $record = null;
 $forms = [];
 $sidebarForms = [];
@@ -260,8 +262,21 @@ try {
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 Formstead\submitSmtpSettings($pdo, $configuration, $smtpDraft);
             }
+        } elseif ($isPost && $admin !== null && $view === 'edit'
+            && in_array(post('action'), ['form_import_preview', 'form_export'], true)) {
+            require Formstead\ROOT . '/src/form-definition.php';
+            if (post('action') === 'form_export' && $record !== null) {
+                Formstead\exportFormDefinition($record);
+            }
+            if (post('action') !== 'form_import_preview' || $formId !== 0) {
+                throw new InvalidArgumentException(translate($language, 'error.form_action'));
+            }
+            $importRequested = true;
+            $draft = Formstead\definitionDraft(Formstead\definitionInput($language), $language);
+            $importPreview = true;
         } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($admin !== null && $view === 'edit') {
+                $importPreview = $formId === 0 && post('import_preview') === '1';
                 $draft = Formstead\formInput($language, $record === null ? '' : $formTab, $draft);
                 $draft['notification_recipient'] ??= $record['notification_recipient'] ?? '';
                 $action = post('action');

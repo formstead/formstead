@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "name": "Pytanie",
+  "language": "pl",
+  "allowedOrigins": ["https://EXAMPLE.test:443", "https://example.test", "http://localhost:4321"],
+  "fields": [
+    {"name": "topic", "label": "Treść <pytania> & odpowiedź", "type": "text", "required": false, "maxLength": 1}
+  ]
+}

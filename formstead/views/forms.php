@@ -1,5 +1,6 @@
 <?php
 use function Formstead\escape;
+use function Formstead\post;
 ?>
 <?php if ($view === 'forms'): ?>
     <?php if ($forms === []): ?><p><?= $t('forms.empty') ?></p><?php endif ?>
@@ -30,8 +31,32 @@ use function Formstead\escape;
         <?php if ($record !== null && $editorSection === 'settings'): ?>
             <p><?= $t('forms.public_id') ?> <code><?= escape($record['public_id']) ?></code></p>
         <?php endif ?>
+        <?php if ($record === null && !$importPreview): ?>
+            <details class="definition-import"<?= $importRequested ? ' open' : '' ?>>
+                <summary><?= $t('definition.import') ?></summary>
+                <form method="post" enctype="multipart/form-data" action="/?view=edit">
+                    <input type="hidden" name="csrf" value="<?= escape($_SESSION['csrf']) ?>">
+                    <p class="hint"><?= $t('definition.help') ?></p>
+                    <?php if (ini_get('file_uploads')): ?>
+                        <label for="definition-file"><?= $t('definition.file') ?></label>
+                        <input id="definition-file" type="file" name="definition_file" accept=".json,application/json">
+                    <?php else: ?>
+                        <p class="hint"><?= $t('definition.no_upload') ?></p>
+                    <?php endif ?>
+                    <label for="definition-text"><?= $t('definition.text') ?></label>
+                    <textarea id="definition-text" name="definition" rows="6" spellcheck="false" dir="ltr"><?= $importRequested ? escape(post('definition')) : '' ?></textarea>
+                    <button type="submit" name="action" value="form_import_preview"><?= $t('definition.preview') ?></button>
+                </form>
+            </details>
+        <?php elseif ($importPreview): ?>
+            <div class="notice" role="status">
+                <?= $t('definition.review') ?>
+                <a href="/?view=edit"><?= $t('definition.cancel') ?></a>
+            </div>
+        <?php endif ?>
         <form class="form-editor" method="post" action="<?= escape($actionUrl) ?>">
             <input type="hidden" name="csrf" value="<?= escape($_SESSION['csrf']) ?>">
+            <?php if ($importPreview): ?><input type="hidden" name="import_preview" value="1"><?php endif ?>
             <input type="hidden" name="revision" value="<?= escape($draft['revision']) ?>">
             <?php if ($editorSection !== 'fields'): ?>
                 <label for="form-name"><?= $t('forms.name') ?></label>
@@ -84,11 +109,18 @@ use function Formstead\escape;
                 <?php endforeach ?>
             <?php endif ?>
             <div class="panel-actions">
-                <button type="submit" name="action" value="form_save"><?= $t('forms.save') ?></button>
+                <button type="submit" name="action" value="form_save"><?= $t($importPreview ? 'definition.create' : 'forms.save') ?></button>
                 <?php if ($editorSection !== 'settings'): ?>
                     <button type="submit" class="secondary" name="action" value="form_add" formnovalidate><?= $t('forms.field_add') ?></button>
                 <?php endif ?>
             </div>
         </form>
+        <?php if ($record !== null && $editorSection === 'settings'): ?>
+            <form class="definition-export" method="post" action="<?= escape($actionUrl) ?>">
+                <input type="hidden" name="csrf" value="<?= escape($_SESSION['csrf']) ?>">
+                <p class="hint"><?= $t('definition.export_help', (int) $record['revision']) ?></p>
+                <button class="secondary" type="submit" name="action" value="form_export"><?= $t('definition.export') ?></button>
+            </form>
+        <?php endif ?>
     <?php endif ?>
 <?php endif ?>

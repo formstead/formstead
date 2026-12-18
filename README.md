@@ -8,12 +8,26 @@ Download the install ZIP and matching SHA-256 file from [GitHub Releases](https:
 
 [Installation and first submission](INSTALL.md) · [Updates, backup and recovery](UPGRADE.md)
 
+## Set up with your AI assistant
+
+[Choose your setup path](docs/hosting.md) for cPanel, DirectAdmin, Plesk, a local trial or migration from an existing form. The guide includes cron, optional SMTP and the first submission check.
+
+[Choose a setup prompt](https://formstead.dev/ai/) or give your coding agent the [Markdown guide](https://formstead.dev/ai.md). Enter credentials in the installer yourself. In **Integration**, review **Instructions for an AI agent** before copying them. No plugin or admin token is required.
+
+For repeated work, [install the optional skill](docs/skill.md) from [skills/formstead](skills/formstead/SKILL.md). Its local example, schema and browser API work offline.
+
+For offline use, give the agent [INSTALL.md](INSTALL.md), the [submission API](docs/submissions.md) and the [example request and responses](docs/examples/contact.json).
+
 ## Using Formstead
 
 - Manage several forms from one administrator account. Each form has its own fields, allowed website origins, short submission URL and optional notification recipient.
 - Choose English or Polish for the installation. Each form can inherit that language or use its own.
 - View submission details as they were received, including field labels from that revision of the form.
 - Preview a retention period before enabling automatic deletion across the installation.
+
+## Reuse form settings
+
+Start with the [example definition](docs/examples/formstead.json) and [JSON Schema v1](docs/schemas/formstead-form-v1.schema.json). Use **Create form → Import a form from JSON** to review the settings, or **Settings → Download formstead.json** to export a saved form. See [the definition guide](docs/form-definition.md) for the new URL and activation steps.
 
 ## Build and test
 

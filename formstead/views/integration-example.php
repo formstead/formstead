@@ -96,7 +96,11 @@ foreach (['https', 'sending', 'rate_wait', 'rate_limited', 'unavailable', 'inval
       });
       if (result === null || typeof result !== 'object') {
         status.textContent = messages.invalid_response;
-      } else if (response.status === 201 && result.ok === true) {
+      } else if (response.status === 201) {
+        if (result.ok !== true || typeof result.receipt !== 'string' || result.receipt.length !== 32 || !/^[0-9a-f]{32}$/.test(result.receipt)) {
+          status.textContent = messages.uncertain;
+          return;
+        }
         HTMLFormElement.prototype.reset.call(form);
         attempt = undefined;
         status.textContent = messages.sent;

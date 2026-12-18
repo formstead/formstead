@@ -136,7 +136,11 @@ nav a[aria-current="page"] { font-weight: 700; text-decoration-thickness: 2px; }
 .panel .form-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; border-color: var(--panel-line); }
 .panel .form-list a { font-size: 16px; }
 .panel .form-list li > div { min-width: 0; }
-.form-editor { max-width: 44rem; }
+.form-editor, .definition-import, .definition-export { max-width: 44rem; }
+.definition-import summary { font-weight: 600; color: var(--panel-accent); }
+.definition-import textarea { font: 14px/1.5 ui-monospace, monospace; }
+.definition-export { margin-top: 28px; border-top: 1px solid var(--panel-line); }
+.definition-export button { margin-top: 0; }
 .panel-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .panel-actions button { margin: 0; }
 .panel .field-editor { border-color: var(--panel-line); }
@@ -166,6 +170,9 @@ nav a[aria-current="page"] { font-weight: 700; text-decoration-thickness: 2px; }
     color: var(--code-ink);
     white-space: pre;
 }
+.integration-ai { border-block: 1px solid var(--panel-line); padding-block: 12px; }
+.integration-ai summary { font-weight: 600; color: var(--panel-accent); }
+.panel .integration-ai textarea { white-space: pre-wrap; overflow-wrap: anywhere; }
 .copy-status { margin: 4px 0 0; }
 .copy-status:empty { margin: 0; }
 

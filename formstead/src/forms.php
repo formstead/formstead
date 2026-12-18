@@ -3,6 +3,20 @@ declare(strict_types=1);
 
 namespace Formstead;
 
+const FIELD_NAME_PATTERN = '/\A[a-z][a-z0-9_]{0,63}\z/';
+const FIELD_TYPES = ['text', 'email', 'textarea'];
+
+function publicFormField(array $field): array
+{
+    return [
+        'name' => $field['name'],
+        'label' => $field['label'],
+        'type' => $field['type'],
+        'required' => $field['required'],
+        'maxLength' => $field['max_length'],
+    ];
+}
+
 function defaultForm(string $language): array
 {
     return ['name' => '', 'active' => '1', 'origins' => '', 'revision' => '0', 'notification_recipient' => '', 'embed_language' => '', 'fields' => [
@@ -56,8 +70,17 @@ function formInput(string $language, string $tab, array $draft): array
     return $input;
 }
 
+function formText(string $value): string
+{
+    return trim(str_replace(["\r\n", "\r", "\n", "\0"], ' ', $value));
+}
+
 function normalizedOrigin(string $origin, string $language = DEFAULT_LANGUAGE): string
 {
+    // parse_url() can reinterpret a malformed port such as :80foo as :80.
+    if (!preg_match('~\Ahttps?://(?:\[[a-f0-9:.]+\]|[a-z0-9.-]+)(?::[0-9]{1,5})?\z~i', $origin)) {
+        throw new \InvalidArgumentException(translate($language, 'error.origin_path'));
+    }
     $parts = parse_url($origin);
     if ($parts === false || !isset($parts['scheme'], $parts['host'])
         || array_diff(array_keys($parts), ['scheme', 'host', 'port']) !== []) {
@@ -81,7 +104,7 @@ function normalizedOrigin(string $origin, string $language = DEFAULT_LANGUAGE): 
 
 function validatedForm(array $input, string $language): array
 {
-    $name = trim($input['name']);
+    $name = formText($input['name']);
     if (!mb_check_encoding($name, 'UTF-8') || mb_strlen($name, 'UTF-8') < 1 || mb_strlen($name, 'UTF-8') > 200) {
         throw new \InvalidArgumentException(translate($language, 'error.form_name'));
     }
@@ -109,16 +132,16 @@ function validatedForm(array $input, string $language): array
     $names = [];
     foreach ($input['fields'] as $index => $field) {
         $technicalName = trim($field['name']);
-        $label = trim($field['label']);
+        $label = formText($field['label']);
         $number = $index + 1;
-        if (!preg_match('/\A[a-z][a-z0-9_]{0,63}\z/', $technicalName) || isset($names[$technicalName])) {
+        if (!preg_match(FIELD_NAME_PATTERN, $technicalName) || isset($names[$technicalName])) {
             throw new \InvalidArgumentException(translate($language, 'error.form_field_name', $number));
         }
         if (!mb_check_encoding($label, 'UTF-8') || mb_strlen($label, 'UTF-8') < 1 || mb_strlen($label, 'UTF-8') > 120) {
             throw new \InvalidArgumentException(translate($language, 'error.form_field_label', $number));
         }
         $limit = filter_var($field['max_length'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10000]]);
-        if (!$limit || !in_array($field['type'], ['text', 'email', 'textarea'], true)
+        if (!$limit || !in_array($field['type'], FIELD_TYPES, true)
             || !in_array($field['required'], ['', '1'], true)) {
             throw new \InvalidArgumentException(translate($language, 'error.form_field_options', $number));
         }

@@ -43,6 +43,18 @@ Create an active form. Add the exact origin of the page that will send it, inclu
 
 The generated endpoint is `/f/<code>`. API messages use the form’s language or inherit the installation language. The embed includes button and status text in the language selected when you copied it. After changing fields or embed language, copy the updated HTML to the website. A successful request returns HTTP 201 and a receipt. Repeating the same payload with the same idempotency key within 24 hours returns that receipt.
 
+## Connect with a coding agent
+
+On the saved form, open **Integration → Instructions for an AI agent**. Review the submission URL, allowed origins (including development hosts) and field labels before choosing **Copy AI instructions**. You can also select the text manually. Formstead generates the instructions locally. Pasting them into your coding agent shares the displayed information with that tool.
+
+The instructions follow the panel language and specify the language of the form. Copy them again after changing the form, its status or language. Ask the agent to test with synthetic data first. A real submission can trigger email. Check the saved entry yourself in **Submissions**.
+
+## Reuse a form definition
+
+If your panel offers **Import a form from JSON** under **Create form**, paste a definition or choose one UTF-8 JSON file (up to 48 KiB). Previewing replaces unsaved editor changes. It does not write to the database. Check the normalized origins and fields, then choose **Create form**. This creates a separate form with a new submission URL. It starts disabled unless you change that setting. Review the notification recipient before enabling submissions. A blank recipient can use the installation default. Copy the new code or instructions from **Integration**.
+
+Under **Settings**, choose **Download formstead.json** to export the saved revision. Review domain names and field labels before sharing. The file excludes IDs, activity status, notification recipients, submissions and the endpoint. It is not a backup. A null language inherits the destination installation language.
+
 ## SMTP notifications
 
 Under **SMTP settings**, enter the server, port, encryption mode, credentials, approved sender address and default recipient. Use STARTTLS or implicit TLS as specified by your mail provider. Save the configuration and request a test email. The next cron run makes one delivery attempt, including while notifications are paused. Check its result in the panel and the recipient’s mailbox before enabling notifications.
